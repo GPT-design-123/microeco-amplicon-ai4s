@@ -1,0 +1,60 @@
+$terms
+Permutation test for dbrda under reduced model
+Terms added sequentially (first to last)
+Permutation: free
+Number of permutations: 999
+
+Model: dbrda(formula = use_data ~ Temperature + Precipitation + TOC + NH4 + NO3 + pH + Conductivity + TN, data = env_data)
+              Df SumOfSqs       F Pr(>F)    
+Temperature    1   3.6210 15.4552  0.001 ***
+Precipitation  1   1.5049  6.4232  0.001 ***
+TOC            1   1.0254  4.3766  0.001 ***
+NH4            1   0.5778  2.4660  0.002 ** 
+NO3            1   0.3563  1.5207  0.054 .  
+pH             1   1.5483  6.6086  0.001 ***
+Conductivity   1   0.6727  2.8711  0.001 ***
+TN             1   0.2810  1.1992  0.201    
+Residual      81  18.9776                   
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+$axis
+Permutation test for dbrda under reduced model
+Forward tests for axes
+Permutation: free
+Number of permutations: 999
+
+Model: dbrda(formula = use_data ~ Temperature + Precipitation + TOC + NH4 + NO3 + pH + Conductivity + TN, data = env_data)
+         Df SumOfSqs       F Pr(>F)    
+dbRDA1    1   3.9775 16.9768  0.001 ***
+dbRDA2    1   2.5455 10.8646  0.001 ***
+dbRDA3    1   0.8447  3.6051  0.002 ** 
+dbRDA4    1   0.7676  3.2764  0.002 ** 
+dbRDA5    1   0.5623  2.4001  0.015 *  
+dbRDA6    1   0.3722  1.5885  0.164    
+dbRDA7    1   0.2774  1.1841  0.382    
+dbRDA8    1   0.2401  1.0249  0.382    
+Residual 81  18.9776                   
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+
+$envfit
+
+***VECTORS
+
+                dbRDA1   dbRDA2     r2 Pr(>r)    
+Temperature   -0.96526 -0.26127 0.8389  0.001 ***
+Precipitation -0.80831 -0.58875 0.5806  0.001 ***
+TOC            0.71235 -0.70183 0.3230  0.001 ***
+NH4           -0.08708  0.99620 0.0039  0.854    
+NO3            0.90357 -0.42845 0.0863  0.022 *  
+pH            -0.37771  0.92592 0.7750  0.001 ***
+Conductivity  -0.91716 -0.39853 0.5592  0.001 ***
+TN             0.76374 -0.64553 0.3377  0.001 ***
+---
+Signif. codes:  0 '***' 0.001 '**' 0.01 '*' 0.05 '.' 0.1 ' ' 1
+Permutation: free
+Number of permutations: 999
+
+
+

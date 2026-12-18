@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>16S rRNA 扩增子分析 · 可复用 AI4S 工作流（microeco）</title>
+<meta name="description" content="D2RS 2026 第三次作业 AI4S 项目：把 16S rRNA 扩增子分析流程沉淀为可复用 SKILL，并用 microeco 2.x 复现官方 16S 示例数据集的全流程分析。">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <p class="eyebrow">D2RS 2026 秋季 · 第三次作业 · AI4S 工作流与数据分析项目</p>
+    <h1>把 16S 扩增子分析，<br>做成一个<em>可复用的 AI4S 工作流</em></h1>
+    <p class="lede">
+      先自建自定义 <strong>SKILL</strong>（<code>skills/amplicon-16s-microeco/</code>），把分析流程、方法选择依据、统计护栏与报告规范写清楚；
+      再<strong>真实调用</strong>这个 SKILL，在 R 4.6.2 + microeco 2.5.0 上跑通官方 16S 示例数据集（90 个湿地土壤样本）：
+      从特征表到组成、α/β 多样性、差异丰度、环境关联、功能预测与共现网络，图表与结论全部可追溯。
+    </p>
+    <div class="chips">
+      <span class="chip">作者 <b>郭鹏涛</b></span>
+      <span class="chip">GitHub <b>@GPT-design-123</b></span>
+      <span class="chip">日期 <b>2026-12-18</b></span>
+      <span class="chip">环境 <b>R 4.6.2 · microeco 2.5.0</b></span>
+      <span class="chip">数据 <b>microeco 官方 16S 示例（90 样本）</b></span>
+    </div>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#results">看核心结果 ↓</a>
+      <a class="btn btn-ghost" href="https://github.com/GPT-design-123/microeco-amplicon-ai4s" target="_blank" rel="noopener">GitHub 仓库</a>
+      <a class="btn btn-ghost" href="skills/amplicon-16s-microeco/SKILL.md" target="_blank" rel="noopener">SKILL.md</a>
+    </div>
+  </div>
+</header>
+
+<nav class="topnav" aria-label="章节导航">
+  <div class="wrap">
+    <a href="#overview">科研需求</a>
+    <a href="#workflow">自建 SKILL</a>
+    <a href="#run">调用过程</a>
+    <a href="#results">核心结果</a>
+    <a href="#limits">解释边界</a>
+    <a href="#reproduce">复现方式</a>
+    <a href="#refs">参考文献</a>
+  </div>
+</nav>
+
+<main class="wrap">
+
+  <!-- ============ 1. 科研需求 ============ -->
+  <section id="overview">
+    <div class="section-head">
+      <p class="kicker">01 · 科研需求</p>
+      <h2>为什么需要把流程做可复用：16S 分析的链条长、坑多</h2>
+      <p>
+        上游去噪/注释（QIIME 2、DADA2、mothur、USEARCH 等）之后，下游还要经过清洗过滤、标准化、多样性、差异检验、环境关联、功能预测、网络与零模型等环节；
+        每一步都有多种方法和明确的统计学争议：抽平是否可取、PERMANOVA 为何必须配 PERMDISP、差异方法之间为何结论不一致、共现网络为何不等于互作……
+        零散的操作手册难以保证不同项目之间口径一致。
+      </p>
+    </div>
+
+    <div class="grid grid-3">
+      <div class="card">
+        <span class="num">1</span>
+        <h3>建立工作流</h3>
+        <p>把 16S 扩增子数据从「上游软件产物」带到「可写进 Methods / Results 的图表与统计结论」，形成一个结构清晰、可复用的自定义 SKILL：包含定位边界、输入规范、阶段 0–9 的步骤、质量检查与输出格式。</p>
+      </div>
+      <div class="card">
+        <span class="num">2</span>
+        <h3>真实调用它</h3>
+        <p>用这个 SKILL 驱动一次端到端分析：以 microeco 官方 16S 示例数据为目标，按 SKILL 的流程在 R 中真实跑通，保留脚本、日志、图表、统计表与环境信息。</p>
+      </div>
+      <div class="card">
+        <span class="num">3</span>
+        <h3>把结果讲清楚</h3>
+        <p>核心数字、图、表与解释边界同时呈现：既报告显著的差异，也说明显著性来自哪里、不能推出什么结论。这不是生物学发现项目，而是方法学复现 + 工作流建立项目。</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. 自建 SKILL ============ -->
+  <section id="workflow">
+    <div class="section-head">
+      <p class="kicker">02 · 自建 SKILL</p>
+      <h2>「一个主入口 + 四份参考 + 两个脚本」的技能包</h2>
+      <p>
+        SKILL 位于仓库 <code>skills/amplicon-16s-microeco/</code>，符合 Skill 规范：YAML frontmatter（name / description / version）+ 可读的参考文档 + 可直接运行的 R 脚本。
+      </p>
+    </div>
+
+    <div class="table-wrap" style="margin-bottom:22px">
+      <table>
+        <thead>
+          <tr><th>文件</th><th>作用</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><code>SKILL.md</code></td><td>主入口：定位与边界、触发第一步、本地文档地图、阶段 0–9 工作流、路径分叉、最小代码骨架、关键决策速查表、交付与复现规范、Top 12 坑</td></tr>
+          <tr><td><code>references/literature.md</code></td><td>方法与软件文献（DOI 已核验）、Protocol 首选、按任务速查</td></tr>
+          <tr><td><code>references/classes-cheatsheet.md</code></td><td>microeco 各类 API、关键参数、<code>method</code> 取值（trans_norm 26 种、trans_diff 25 种）</td></tr>
+          <tr><td><code>references/statistics-guardrails.md</code></td><td>标准化选择、差异方法对比、α/β/环境/网络/零模型阈值、报告清单、Methods 英文骨架</td></tr>
+          <tr><td><code>references/tutorial-map.md</code></td><td>官方教程 15 章 → 文件 → 关键函数速查</td></tr>
+          <tr><td><code>scripts/microeco_workflow_template.R</code></td><td>全流程模板（PHASE 0–12），内置示例数据可直接运行</td></tr>
+          <tr><td><code>scripts/check_microeco_env.R</code></td><td>环境与依赖自检脚本</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h3 style="margin-top:26px">SKILL 规定的阶段 0–9 工作流</h3>
+    <div class="table-wrap" style="margin-bottom:22px">
+      <table>
+        <thead>
+          <tr><th>阶段</th><th>内容</th><th>主要对象 / 函数</th><th>产出</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="badge">0</span></td><td>数据审计：样本数、特征数、分组、测序深度</td><td><code>sample_sums()</code>、分组核对</td><td>审计笔记、分析计划</td></tr>
+          <tr><td><span class="badge">1</span></td><td>上游产物 → <code>microtable</code></td><td><code>microtable$new()</code>、<code>file2meco::*</code></td><td><code>microtable</code> 对象（RDS）</td></tr>
+          <tr><td><span class="badge">2</span></td><td>清洗与过滤</td><td><code>filter_pollution()</code>、<code>tidy_taxonomy()</code>、<code>filter_taxa()</code></td><td>干净的 <code>microtable</code></td></tr>
+          <tr><td><span class="badge">3</span></td><td>标准化</td><td><code>rarefy_samples()</code>、<code>trans_norm</code>（TSS/CLR/RCLR/CSS/GMPR/TMM…）</td><td>标准化对象</td></tr>
+          <tr><td><span class="badge">4</span></td><td>组成与核心类群</td><td><code>trans_abund</code>、<code>trans_venn</code></td><td>堆叠柱 / 组均值 / 热图 / 维恩图</td></tr>
+          <tr><td><span class="badge">5</span></td><td>α 多样性</td><td><code>trans_alpha</code>（Observed / Chao1 / ACE / Shannon / Simpson / Pielou / Coverage）</td><td>指数表、组间检验、箱线图</td></tr>
+          <tr><td><span class="badge">6</span></td><td>β 多样性</td><td><code>trans_beta</code>（PCoA / NMDS、PERMANOVA、PERMDISP）</td><td>距离矩阵、排序图、检验表</td></tr>
+          <tr><td><span class="badge">7</span></td><td>差异丰度</td><td><code>trans_diff</code>（LEfSe、KW、Wilcox、ANCOM-BC2、ALDEx2、DESeq2、edgeR、linda…）</td><td>差异表、柱图、分支图、火山图</td></tr>
+          <tr><td><span class="badge">8</span></td><td>解释与进阶</td><td><code>trans_env</code>、<code>trans_func</code>、<code>trans_network</code>、<code>trans_nullmodel</code>、<code>trans_classifier</code></td><td>环境关联、功能预测、网络、零模型</td></tr>
+          <tr><td><span class="badge">9</span></td><td>出图、导出与复现</td><td><code>ggsave()</code>、<code>saveRDS()</code>、<code>sessionInfo()</code></td><td>图（PDF+PNG）、表（CSV）、RDS、sessionInfo</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid grid-2">
+      <div class="card">
+        <h3>写进流程里的统计护栏</h3>
+        <ul class="clean">
+          <li><b>先审计再分析</b>：不检查样本名、分组列、深度分布就直接出图，是最大的坑。</li>
+          <li><b>PERMANOVA 必配 PERMDISP</b>：显著差异可能来自组内离散度不同，不能只报一个 p 值。</li>
+          <li><b>共现 ≠ 互作</b>：网络边只是统计相关；零模型阈值 |βNTI| &gt; 2、|RCbray| &gt; 0.95。</li>
+          <li><b>功能预测要写数据库版本</b>：FAPROTAX / FUNGuild 等是基于分类的推断。</li>
+          <li><b>每一步落盘</b>：图、表、对象与 <code>sessionInfo.txt</code> 一并留存，保证可回查。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>SKILL 的交付规范</h3>
+        <ul class="clean">
+          <li><b>输入规范</b>：feature table、sample table、taxonomy、tree 四件套；或 FASTQ 时明确指出应交给哪个上游软件。</li>
+          <li><b>输出格式</b>：每张图同时给 PDF + PNG；每张表 CSV 且带行名；RDS 保存中间对象。</li>
+          <li><b>边界声明</b>：若当前环境没有 R / microeco，必须明确标注「未执行」，不得虚构运行输出。</li>
+          <li><b>报告结构</b>：研究问题 → 数据与过滤 → α → β → 差异 → 环境 → 功能 → 网络 → 解释边界。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 3. 调用过程 ============ -->
+  <section id="run">
+    <div class="section-head">
+      <p class="kicker">03 · 实际调用</p>
+      <h2>按 SKILL 跑一遍：90 个湿地土壤样本的完整流程</h2>
+      <p>
+        使用 SKILL 的模板实例化脚本 <code>analysis/microeco_official_run.R</code>，在 R 4.6.2 + microeco 2.5.0 下对官方内置 16S 数据集（<code>otu_table_16S</code> 13 628 特征 × 90 样本，CW / IW / TW 三组各 30）真实运行，日志见 <code>analysis/run.log</code>。
+      </p>
+    </div>
+
+    <div class="stats" style="margin-bottom:26px">
+      <div class="stat"><div class="v">90</div><div class="k">样本（CW / IW / TW 各 30）</div></div>
+      <div class="stat"><div class="v">2 046</div><div class="k">过滤后特征（原 13 628）</div></div>
+      <div class="stat"><div class="v">5 942</div><div class="k">抽平深度（过滤后最小深度）</div></div>
+      <div class="stat"><div class="v">90<small>/90</small></div><div class="k">抽平后保留样本</div></div>
+    </div>
+
+    <div class="steps">
+      <div class="step"><span class="n">1</span><div><b>审计与过滤</b><div class="d">去除 34 个非细菌界特征；<code>filter_taxa(rel_abund = 1e-4, freq = 0.1)</code> 过滤低丰度特征 → <span class="hl">13 628 → 2 046</span> 个特征；过滤后样本深度范围 5 942–28 066。</div></div></div>
+      <div class="step"><span class="n">2</span><div><b>抽平</b><div class="d">以最小深度 <span class="hl">5 942</span> 抽平（脚本默认 <code>min(sample_sums())</code>），保留 <span class="hl">90 / 90</span> 样本。若沿用固定 10 000 的模板默认值会丢掉 28 个样本——这是实跑中发现并修订的 SKILL/模板缺陷。</div></div></div>
+      <div class="step"><span class="n">3</span><div><b>α 多样性</b><div class="d"><code>trans_alpha</code>：9 个指数 + Kruskal-Wallis 组间检验 + FDR 校正，箱线图输出。</div></div></div>
+      <div class="step"><span class="n">4</span><div><b>β 多样性</b><div class="d">Bray-Curtis 距离 → PCoA；PERMANOVA（999 次置换）；PERMDISP 检验组内离散度。</div></div></div>
+      <div class="step"><span class="n">5</span><div><b>差异丰度</b><div class="d"><code>trans_diff</code>：LEfSe（LDA 得分 + FDR 校正），按组输出标志物。</div></div></div>
+      <div class="step"><span class="n">6</span><div><b>环境关联</b><div class="d"><code>trans_env</code>：db-RDA（8 个环境变量）+ 置换检验（terms / axis）+ envfit 向量。</div></div></div>
+      <div class="step"><span class="n">7</span><div><b>功能预测</b><div class="d"><code>trans_func</code>：FAPROTAX v1.2.12，计算每个样本的功能相对丰度并输出组均值。</div></div></div>
+      <div class="step"><span class="n">8</span><div><b>共现网络</b><div class="d"><code>trans_network</code>：相关过滤（P 值校正 FDR）→ 网络 → <code>cluster_fast_greedy</code> 模块划分 → 网络属性表。</div></div></div>
+    </div>
+  </section>
+
+  <!-- ============ 4. 核心结果 ============ -->
+  <section id="results">
+    <div class="section-head">
+      <p class="kicker">04 · 核心结果</p>
+      <h2>数字、图与表：组间差异真实存在，但差异主要体现在「丰富度」上</h2>
+      <p>所有图表均由 <code>analysis/microeco_official_run.R</code> 真实生成，存于 <code>analysis/output/</code>。点图可看原图（PNG）。</p>
+    </div>
+
+    <h3>α 多样性：丰富度指数显著，多样性/均匀度指数不显著</h3>
+    <div class="table-wrap" style="margin-bottom:26px">
+      <table>
+        <thead>
+          <tr><th>指数</th><th class="num">Kruskal-Wallis p</th><th class="num">FDR 校正 p</th><th>结论</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>Observed richness</td><td class="num">0.00276</td><td class="num">0.00496</td><td><span class="badge">显著 **</span></td></tr>
+          <tr><td>Chao1</td><td class="num">1.88 × 10⁻⁶</td><td class="num">5.65 × 10⁻⁶</td><td><span class="badge">显著 ***</span></td></tr>
+          <tr><td>ACE</td><td class="num">9.74 × 10⁻⁷</td><td class="num">4.38 × 10⁻⁶</td><td><span class="badge">显著 ***</span></td></tr>
+          <tr><td>Fisher</td><td class="num">0.00276</td><td class="num">0.00496</td><td><span class="badge">显著 **</span></td></tr>
+          <tr><td>Coverage</td><td class="num">1.99 × 10⁻⁷</td><td class="num">1.79 × 10⁻⁶</td><td><span class="badge">显著 ***</span></td></tr>
+          <tr><td>Shannon</td><td class="num">0.2429</td><td class="num">0.3643</td><td><span class="badge warn">不显著</span></td></tr>
+          <tr><td>Simpson</td><td class="num">0.7879</td><td class="num">0.7879</td><td><span class="badge warn">不显著</span></td></tr>
+          <tr><td>InvSimpson</td><td class="num">0.7879</td><td class="num">0.7879</td><td><span class="badge warn">不显著</span></td></tr>
+          <tr><td>Pielou 均匀度</td><td class="num">0.6522</td><td class="num">0.7879</td><td><span class="badge warn">不显著</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note" style="margin-bottom:26px">
+      <b>解读：</b>三组样本的「丰富度」存在显著差异（Chao1 / ACE / Observed / Fisher / Coverage 均显著），但 Shannon、Simpson、Pielou 这些同时受丰富度与均匀度影响的指数并不显著。这说明差异主要体现在<strong>分类单元数量（丰富度）</strong>上，而不是群落均匀度。把 Shannon 单独拿出来会得到「没有差异」的结论，只看丰富度指数则会得到「有差异」——两者不矛盾，必须并列汇报。
+    </div>
+
+    <h3>β 多样性：PERMANOVA 显著，同时 PERMDISP 也显著</h3>
+    <div class="grid grid-2" style="margin-bottom:26px">
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>检验（Bray-Curtis）</th><th class="num">统计量</th><th class="num">p 值</th></tr></thead>
+          <tbody>
+            <tr><td>PERMANOVA（Group）</td><td class="num">R² = 0.2316<br>F = 13.11</td><td class="num">0.001</td></tr>
+            <tr><td>PERMDISP（组内离散度）</td><td class="num">F = 3.99</td><td class="num">0.015</td></tr>
+            <tr><td>PERMDISP 两两（置换）：CW–IW</td><td class="num">—</td><td class="num">0.495</td></tr>
+            <tr><td>PERMDISP 两两：CW–TW</td><td class="num">—</td><td class="num">0.054</td></tr>
+            <tr><td>PERMDISP 两两：IW–TW</td><td class="num">—</td><td class="num">0.003</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="note warn">
+        <b>为什么必须两个都看：</b>PERMANOVA 显著说明组间群落组成有差异（R² = 0.232，即约 23% 的方差由分组解释）；
+        PERMDISP 也显著（p = 0.015，主要来自 IW 与 TW 的离散度差异 p = 0.003），说明组内样本的离散程度也不一样。
+        只报 PERMANOVA 会高估「组间差异」的纯粹程度。按 SKILL 的护栏，这两个结论要一起报告。
+      </div>
+    </div>
+
+    <h3>差异丰度：LEfSe 给出 60 个标志物</h3>
+    <div class="table-wrap" style="margin-bottom:26px">
+      <table>
+        <thead><tr><th>组</th><th class="num">标志物数</th><th>门水平代表（LDA）</th></tr></thead>
+        <tbody>
+          <tr><td><span class="badge">CW</span></td><td class="num">19</td><td>Proteobacteria（4.89）、Firmicutes（4.58）</td></tr>
+          <tr><td><span class="badge">IW</span></td><td class="num">23</td><td>Acidobacteria（4.87）、Chloroflexi（4.59）、Verrucomicrobia（4.42）</td></tr>
+          <tr><td><span class="badge">TW</span></td><td class="num">18</td><td>Bacteroidetes（4.82）</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="note" style="margin-bottom:30px">
+      筛选阈值：LDA ≥ 4 且 FDR 校正 q &lt; 0.05，共 <b>60</b> 个（CW 19 / IW 23 / TW 18）。完整结果见 <code>analysis/output/tables/diff_lefse.csv</code>。
+    </div>
+
+    <h3>环境关联：db-RDA（8 个环境变量）</h3>
+    <div class="table-wrap" style="margin-bottom:26px">
+      <table>
+        <thead><tr><th>环境变量</th><th class="num">F 值</th><th class="num">p 值</th><th class="num">envfit r²</th></tr></thead>
+        <tbody>
+          <tr><td>Temperature</td><td class="num">15.46</td><td class="num">0.001</td><td class="num">0.839</td></tr>
+          <tr><td>pH</td><td class="num">6.61</td><td class="num">0.001</td><td class="num">0.775</td></tr>
+          <tr><td>Precipitation</td><td class="num">6.42</td><td class="num">0.001</td><td class="num">0.581</td></tr>
+          <tr><td>TOC</td><td class="num">4.38</td><td class="num">0.001</td><td class="num">0.323</td></tr>
+          <tr><td>Conductivity</td><td class="num">2.87</td><td class="num">0.001</td><td class="num">0.559</td></tr>
+          <tr><td>NH₄</td><td class="num">2.47</td><td class="num">0.002</td><td class="num">0.004 <small>(p=0.854)</small></td></tr>
+          <tr><td>NO₃</td><td class="num">1.52</td><td class="num">0.054</td><td class="num">0.086</td></tr>
+          <tr><td>TN</td><td class="num">1.20</td><td class="num">0.201</td><td class="num">0.338</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Figures -->
+    <h3>图</h3>
+    <div class="grid grid-2" style="margin-bottom:10px">
+      <figure>
+        <a class="fig-link" href="analysis/output/figures/01_phylum_bar.png" target="_blank" rel="noopener"><img src="analysis/output/figures/01_phylum_bar.png" alt="门水平群落组成堆叠柱图" loading="lazy"></a>
+        <figcaption><b>图 1 · 门水平群落组成</b>　各样本相对丰度的堆叠柱图（<code>trans_abund</code>）。不同组样本的门水平组成存在可见差异，与 PERMANOVA 的显著结果互相印证。<span class="fig-meta">PNG / PDF 双份 · <code>01_phylum_bar</code></span></figcaption>
+      </figure>
+      <figure>
+        <a class="fig-link" href="analysis/output/figures/02_alpha_shannon.png" target="_blank" rel="noopener"><img src="analysis/output/figures/02_alpha_shannon.png" alt="Shannon 多样性组间箱线图" loading="lazy"></a>
+        <figcaption><b>图 2 · α 多样性（Shannon）</b>　三组间无显著差异（KW p.adj = 0.364），与 Chao1 / ACE 等丰富度指数的显著形成对比——差异来自丰富度而非均匀度。<span class="fig-meta">PNG / PDF 双份 · <code>02_alpha_shannon</code></span></figcaption>
+      </figure>
+      <figure>
+        <a class="fig-link" href="analysis/output/figures/03_pcoa_bray.png" target="_blank" rel="noopener"><img src="analysis/output/figures/03_pcoa_bray.png" alt="Bray-Curtis PCoA 排序图" loading="lazy"></a>
+        <figcaption><b>图 3 · β 多样性 PCoA（Bray-Curtis）</b>　PERMANOVA R² = 0.232、F = 13.11、p = 0.001；PERMDISP p = 0.015（IW–TW p = 0.003），提示组内离散度也不同。<span class="fig-meta">PNG / PDF 双份 · <code>03_pcoa_bray</code></span></figcaption>
+      </figure>
+      <figure>
+        <a class="fig-link" href="analysis/output/figures/04_lefse_bar.png" target="_blank" rel="noopener"><img src="analysis/output/figures/04_lefse_bar.png" alt="LEfSe 标志物 LDA 得分柱图" loading="lazy"></a>
+        <figcaption><b>图 4 · LEfSe 标志物</b>　LDA ≥ 4 且 q &lt; 0.05 的标志物共 60 个（CW 19 / IW 23 / TW 18）。<span class="fig-meta">PNG / PDF 双份 · <code>04_lefse_bar</code></span></figcaption>
+      </figure>
+      <figure style="grid-column:1 / -1">
+        <a class="fig-link" href="analysis/output/figures/05_dbrda.png" target="_blank" rel="noopener"><img src="analysis/output/figures/05_dbrda.png" alt="db-RDA 排序图与环境变量向量" loading="lazy"></a>
+        <figcaption><b>图 5 · 环境关联（db-RDA）</b>　8 个环境变量的逐项置换检验：Temperature（F = 15.46，r² = 0.839）、pH、Precipitation、TOC、Conductivity、NH₄ 显著；NO₃（p = 0.054）与 TN（p = 0.201）不显著。向量长度为 envfit 的 r² 证据。<span class="fig-meta">PNG / PDF 双份 · <code>05_dbrda</code></span></figcaption>
+      </figure>
+    </div>
+
+    <div class="grid grid-2" style="margin-top:22px">
+      <div class="card">
+        <h3>功能预测（FAPROTAX）</h3>
+        <ul class="clean">
+          <li>共 <b>53</b> 个功能类群在全样本中非零。</li>
+          <li>平均相对丰度前三：<b>chemoheterotrophy 0.294</b>、aerobic_chemoheterotrophy 0.190、anaerobic_chemoheterotrophy 0.104。</li>
+          <li>其后为 nitrification（0.030）、respiration_of_sulfur_compounds（0.028）、fermentation（0.026）。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>共现网络</h3>
+        <ul class="clean">
+          <li>相关过滤后 <b>118 个节点 / 601 条边</b>（参与过滤的特征 181 个）。</li>
+          <li>平均度 10.19，平均路径长度 2.11，网络直径 5。</li>
+          <li>聚类系数 0.571，模块度 <b>0.454</b>（fast greedy 划分）。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 5. 解释边界 ============ -->
+  <section id="limits">
+    <div class="section-head">
+      <p class="kicker">05 · 解释边界</p>
+      <h2>这些结论能说什么，不能说什么</h2>
+      <p>按 SKILL 的要求，结果的报告必须同时给出边界与局限，避免把统计关联说成因果。</p>
+    </div>
+    <div class="grid grid-2">
+      <div class="card">
+        <ul class="clean">
+          <li><b>关联而非因果：</b>db-RDA 是排序类模型，显示环境变量与群落结构的关联，不能推断因果方向。</li>
+          <li><b>组间差异 ≠ 分组因果：</b>CW / IW / TW 与采样地环境（如盐度、地理位置）混杂，显著结果只说明组间差异。</li>
+          <li><b>离散度差异：</b>PERMANOVA 显著的同时 PERMDISP 也显著，说明部分差异来自组内离散度不同。</li>
+        </ul>
+      </div>
+      <div class="card">
+        <ul class="clean">
+          <li><b>功能预测是推断：</b>FAPROTAX 基于分类注释推断潜在功能，不等于宏基因组实测。</li>
+          <li><b>网络边是相关：</b>共现网络只代表统计相关，不代表真实互作。</li>
+          <li><b>单一差异方法：</b>LEfSe 未做第二种方法（如 ANCOM-BC2 / ALDEx2）的敏感性分析。</li>
+          <li><b>抽平争议：</b>rarefaction 存在方法学争议（McMurdie &amp; Holmes 2014 vs Schloss 2024），本分析为与官方教程口径一致而采用，并明确记录深度与保留样本数。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 6. 复现方式 ============ -->
+  <section id="reproduce">
+    <div class="section-head">
+      <p class="kicker">06 · 复现方式</p>
+      <h2>环境、代码与仓库结构</h2>
+      <p>依赖版本由 <code>analysis/output/sessionInfo.txt</code> 记录：R 4.6.2、microeco 2.5.0、ggplot2 4.0.5、vegan 2.7-8、igraph 2.3.4、ggrepel 0.9.8。</p>
+    </div>
+
+    <div class="grid grid-2" style="margin-bottom:22px">
+      <div>
+        <h3>运行</h3>
+<pre><code># 1) 安装依赖
+install.packages("microeco")
+install.packages("ggrepel")
+
+# 2) 环境自检
+source("skills/amplicon-16s-microeco/scripts/check_microeco_env.R")
+
+# 3) 执行完整分析（microeco 内置 16S 数据，约 2–3 分钟）
+source("analysis/microeco_official_run.R")</code></pre>
+        <div class="note">
+          脚本顶部的 <code>work_dir</code> 与数据路径可替换为自己的特征表 / 样本表 / 分类表 / 进化树，即可用于新数据。
+        </div>
+      </div>
+      <div>
+        <h3>仓库结构</h3>
+<div class="tree">.
+├── README.md
+├── index.html                  ← 本页
+├── styles.css
+├── skills/
+│   ├── amplicon-16s-microeco/  ← 自建 SKILL
+│   │   ├── SKILL.md
+│   │   ├── references/…
+│   │   └── scripts/…
+│   └── amplicon-16s-microeco.zip
+└── analysis/
+    ├── microeco_official_run.R
+    ├── run.log
+    └── output/
+        ├── figures/            ← 图（PDF+PNG ×5）
+        ├── tables/             ← 全部统计表
+        └── sessionInfo.txt</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 7. 参考文献 ============ -->
+  <section id="refs">
+    <div class="section-head">
+      <p class="kicker">07 · 参考文献</p>
+      <h2>方法与数据来源</h2>
+    </div>
+    <ul class="clean">
+      <li>Liu C., Cui Y., Li X., Yao M. <em>microeco</em>: an R package for data mining of microbial community data. <em>FEMS Microbiol Ecol</em> 2021. doi:10.1093/femsec/fiaa255</li>
+      <li><em>microeco</em> 2.x 方法学论文. <em>Nature Protocols</em> 2026. doi:10.1038/s41596-025-01239-4；<em>iMeta</em> 2026. doi:10.1002/imt2.70132</li>
+      <li>microeco 官方教程（microeco_tutorial）：https://github.com/ChiLiubio/microeco_tutorial</li>
+      <li>Bolyen E. et al. QIIME 2. <em>Nat Biotechnol</em> 2019 / <em>Curr Protoc Bioinformatics</em> 2020. doi:10.1002/cpbi.100</li>
+      <li>Louca S. et al. Decoupling function and taxonomy in the global ocean microbiome（FAPROTAX）. <em>Science</em> 2016. doi:10.1126/science.aaf4507</li>
+      <li>完整文献清单（含 DOI 核验、按任务速查）：<code>skills/amplicon-16s-microeco/references/literature.md</code></li>
+    </ul>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>© 2026 郭鹏涛 · D2RS 2026 秋季《人工智能应用》第三次作业</span>
+    <span>
+      <a href="https://github.com/GPT-design-123/microeco-amplicon-ai4s" target="_blank" rel="noopener">GitHub 仓库</a> ·
+      <a href="analysis/output/sessionInfo.txt" target="_blank" rel="noopener">sessionInfo</a> ·
+      <a href="#top">回到顶部 ↑</a>
+    </span>
+  </div>
+</footer>
+
+</body>
+</html>
